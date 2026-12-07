@@ -282,3 +282,13 @@ fieldset.monospace input.cachex-value-input {
 #result_list {
     width: 100%;
 }
+
+/* Key names often have no break point (":1:views.decorators.cache..."), so the
+   longest one would set the column width and push the other columns out of
+   view. Break anywhere and cap the line length. The cap sits on the link
+   because browsers ignore max-width on table cells. */
+#result_list .field-key_name a {
+    display: inline-block;
+    max-width: 60ch;
+    overflow-wrap: anywhere;
+}

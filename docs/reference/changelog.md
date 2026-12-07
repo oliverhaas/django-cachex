@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- In the admin key list, a long key name without spaces, such as a `cache_page` key, set the width of the key name column and pushed the type, TTL and size columns out of view. Key names now wrap at about 60 characters, at any character.
+
 ## 0.17.0 (November 2026)
 
 ### Improvements
