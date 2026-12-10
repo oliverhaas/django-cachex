@@ -181,14 +181,22 @@ def test_exclude(rows):
     assert_query_cached(qs, [rows.t1])
 
 
-def test_in_values_in_any_order(rows):
-    orders = (
-        ["test2", "test1", "x"],
-        ["test1", "test2", "x"],
-        {"x", "test2", "test1"},
-        ["test2", "x", "test1", "test1"],
-        ["test2", None, "x", "test1"],
-    )
+@pytest.mark.parametrize(
+    "orders",
+    [
+        pytest.param(
+            (
+                ["test2", "test1", "x"],
+                ["test1", "test2", "x"],
+                {"x", "test2", "test1"},
+                ["test2", "x", "test1", "test1"],
+            ),
+            id="strings",
+        ),
+        pytest.param((["test2", None, "x", "test1"], [None, "test1", "x", "test2"]), id="with None"),
+    ],
+)
+def test_in_values_in_any_order(rows, orders):
     with assert_num_queries(1):
         results = [list(Test.objects.filter(name__in=names)) for names in orders]
     assert results == [[rows.t1, rows.t2]] * len(orders)

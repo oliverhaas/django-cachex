@@ -23,13 +23,17 @@ from django.db.models.expressions import RawSQL
 from django.db.models.functions import Now, Random
 from django.db.models.lookups import In
 from django.db.models.sql import AggregateQuery, Query
-from django.db.models.sql.where import ExtraWhere, NothingNode, WhereNode
+from django.db.models.sql import where as sql_where
+from django.db.models.sql.where import NothingNode, WhereNode
 from django.utils.tree import Node
 
 from django_cachex.orm.settings import ITERABLES, SETTING_NAME, orm_settings
 
 # The on_delete of foreign keys the database enforces itself (Django 6.1+).
 _DATABASE_ON_DELETE: Any = getattr(deletion, "DatabaseOnDelete", None)
+
+# The filter of extra(where=) (Django 6.1 and earlier). Django 6.2 makes extra() RawSQL filters and annotations.
+_EXTRA_WHERE: Any = getattr(sql_where, "ExtraWhere", None)
 
 # Where query_digest leaves the lowercased SQL of a compiler.
 _GENERATED_SQL = "_cachex_orm_generated_sql"
@@ -244,7 +248,7 @@ class _TableFinder:
         if query.select_for_update or "?" in ordering:
             raise UncachableQuery
         # Not extra_select, which leaves out those values() hides: ordering by one keeps its SQL.
-        if query.extra:
+        if _EXTRA_WHERE is not None and query.extra:
             self.raw_sql = True
         # The tables joined so far. Compiling joins the ones select_related()
         # and the ordering need, so queries are compiled before they get here,
@@ -295,7 +299,7 @@ class _TableFinder:
             self.add_query(node if isinstance(node, Query) else node.query)
         elif isinstance(node, Node):  # a WhereNode, or a Q not resolved yet
             self.visit(node.children)
-        elif isinstance(node, ExtraWhere):
+        elif _EXTRA_WHERE is not None and isinstance(node, _EXTRA_WHERE):
             self.raw_sql = True
         elif isinstance(node, RawSQL):
             self.tables.update(_get_tables_from_sql(connections[self.db_alias], node.sql.lower()))

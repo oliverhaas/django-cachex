@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- On the main branch of Django, the coming 6.2, `django_cachex.orm` failed at import with `ImportError: cannot import name 'ExtraWhere'`, because Django removed that class when it deprecated `QuerySet.extra()`. The ORM cache now imports there, and finds the tables of `extra()` SQL from the `RawSQL` filters and annotations that Django 6.2 makes of it.
+
 ## 0.18.0 (December 2026)
 
 ### Improvements
