@@ -5,6 +5,7 @@
 
 import datetime as dt
 import re
+from contextlib import closing
 from decimal import Decimal
 from enum import Enum
 from hashlib import sha1
@@ -396,6 +397,77 @@ def models_of_tables(tables: set[str]) -> list[type[Model]]:
 
 def _concrete(model: type[Model]) -> type[Model]:
     return model._meta.concrete_model or model
+
+
+# The table after a keyword that writes it. A comment or a string can fool the
+# match, which costs an invalidation at most.
+_WRITTEN_TABLE = re.compile(
+    r'\b(?:update|insert\s+into|delete\s+from|merge\s+into|truncate(?:\s+table)?)\s+(?:only\s+)?(?:"?\w+"?\.)?"?(\w+)',
+    re.IGNORECASE,
+)
+
+# The table and the source of each trigger. On SQLite the source is the CREATE
+# TRIGGER statement, in whose header the pattern above finds no table.
+_TRIGGERS = {
+    "postgresql": (
+        "SELECT c.relname, p.prosrc FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+        "JOIN pg_proc p ON p.oid = t.tgfoid WHERE NOT t.tgisinternal AND pg_table_is_visible(c.oid)"
+    ),
+    "sqlite": "SELECT tbl_name, sql FROM sqlite_master WHERE type = 'trigger'",
+}
+
+# Per database alias, every table that a write to each table changes too. Read
+# on the first write, and again after the settings or a trigger change.
+_write_dependents: dict[str, dict[str, frozenset[str]]] = {}
+
+
+def forget_write_dependents(db_alias: str | None = None) -> None:
+    """Make the next write to ``db_alias``, or to any database when None, read its triggers again."""
+    if db_alias is None:
+        _write_dependents.clear()
+    else:
+        _write_dependents.pop(db_alias, None)
+
+
+def _trigger_writes(connection: BaseDatabaseWrapper) -> dict[str, set[str]]:
+    """Return the tables that the triggers on each table write, as their sources name them."""
+    connection.ensure_connection()
+    # Not connection.cursor(), which adds the query to connection.queries, so assertNumQueries() counted it.
+    with connection.wrap_database_errors, closing(connection.connection.cursor()) as cursor:
+        cursor.execute(_TRIGGERS[connection.vendor])
+        triggers = cursor.fetchall()
+    tables = known_tables()
+    writes: dict[str, set[str]] = {}
+    for table, source in triggers:
+        writes.setdefault(table, set()).update({match[1] for match in _WRITTEN_TABLE.finditer(source)} & tables)
+    return writes
+
+
+def _closure(direct: dict[str, set[str]]) -> dict[str, frozenset[str]]:
+    """Map each table to the tables ``direct`` maps it to, the tables those map to, and so on."""
+    closure: dict[str, frozenset[str]] = {}
+    for table, dependents in direct.items():
+        reached: set[str] = set()
+        pending = list(dependents)
+        while pending:
+            dependent = pending.pop()
+            if dependent not in reached:
+                reached.add(dependent)
+                pending.extend(direct.get(dependent, ()))
+        closure[table] = frozenset(reached)
+    return closure
+
+
+def write_dependents(connection: BaseDatabaseWrapper, tables: Iterable[str]) -> set[str]:
+    """Return the tables that a write to ``tables`` changes too: through triggers, or as ``WRITE_DEPENDENTS`` lists."""
+    dependents = _write_dependents.get(connection.alias)
+    if dependents is None:
+        direct = {table: set(written) for table, written in orm_settings.WRITE_DEPENDENTS.items()}
+        if connection.alias in orm_settings.DATABASES:
+            for table, written in _trigger_writes(connection).items():
+                direct.setdefault(table, set()).update(written)
+        dependents = _write_dependents[connection.alias] = _closure(direct)
+    return set().union(*(dependents[table] for table in tables if table in dependents))
 
 
 def deletion_dependents(models: Iterable[type[Model]], *, truncate: bool = False) -> set[str]:

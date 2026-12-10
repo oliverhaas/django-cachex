@@ -27,6 +27,7 @@ from django_cachex.orm.settings import (
     user_settings,
 )
 from django_cachex.orm.store import RespStore, get_store
+from django_cachex.orm.utils import forget_write_dependents
 
 # Shaped like the rows a query returns, with the column types most databases have.
 _SAMPLE_RESULT = [
@@ -173,7 +174,7 @@ def check_cache(app_configs: Any, **kwargs: Any) -> list[CheckMessage]:  # noqa:
 
 @register(Tags.models)
 def check_table_settings(app_configs: Any, **kwargs: Any) -> list[CheckMessage]:  # noqa: ARG001
-    return [
+    errors: list[CheckMessage] = [
         Error(
             f"`{SETTING_NAME}['{name}']` must be a list, tuple, frozenset or set.",
             hint="A tuple of one item needs a trailing comma: ('name',).",
@@ -182,12 +183,24 @@ def check_table_settings(app_configs: Any, **kwargs: Any) -> list[CheckMessage]:
         for name in TABLE_SETTINGS
         if user_settings().get(name, ()).__class__ not in ITERABLES
     ]
+    dependents = user_settings().get("WRITE_DEPENDENTS", {})
+    if dependents.__class__ is not dict or any(tables.__class__ not in ITERABLES for tables in dependents.values()):
+        errors.append(
+            Error(
+                f"`{SETTING_NAME}['WRITE_DEPENDENTS']` must be a dict whose values are lists, tuples, frozensets "
+                "or sets of table names.",
+                hint="Write {'shop_orderline': ['shop_order']}, not {'shop_orderline': 'shop_order'}.",
+                id="cachex_orm.E008",
+            ),
+        )
+    return errors
 
 
 def _reload_settings(*, setting: str, **kwargs: Any) -> None:  # noqa: ARG001
     # The patches read the settings on every call, so they stay in place.
     if setting in {SETTING_NAME, "DATABASES", "CACHES"}:
         orm_settings.load()
+        forget_write_dependents()
 
 
 class OrmCacheConfig(AppConfig):

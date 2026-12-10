@@ -40,6 +40,8 @@ DEFAULTS: dict[str, Any] = {
     "UNCACHABLE_TABLES": (),
     "ADDITIONAL_TABLES": (),
     "FINAL_SQL_CHECK": False,
+    # Maps a table to more tables that a write to it changes, besides those its triggers write.
+    "WRITE_DEPENDENTS": {},
     # Dotted paths, since django_cachex.orm.utils imports this module.
     "QUERY_KEYGEN": "django_cachex.orm.utils.readable_query_key",
     "TABLE_KEYGEN": "django_cachex.orm.utils.readable_table_key",
@@ -88,6 +90,13 @@ def _convert_databases(value: Any) -> frozenset[str]:
     return frozenset(alias for alias in _items(value) if database_vendor(alias) in SUPPORTED_VENDORS)
 
 
+def _convert_write_dependents(value: Any) -> dict[str, frozenset[str]]:
+    # A value of another type counts as empty; the cachex_orm.E008 check reports it.
+    if value.__class__ is not dict:
+        return {}
+    return {table: frozenset(_items(tables)) for table, tables in value.items()}
+
+
 def _import_keygen(name: str, value: Any) -> Callable[..., str]:
     # Raised, unlike the errors of other settings, because system checks do not run under a WSGI or ASGI server.
     message = f"`{SETTING_NAME}['{name}']` must be a callable or the dotted path of one, not {value!r}."
@@ -114,6 +123,7 @@ CONVERTERS: dict[str, Callable[[Any], Any]] = {
     "ONLY_CACHABLE_TABLES": lambda value: frozenset(_items(value)),
     "UNCACHABLE_TABLES": lambda value: frozenset(_items(value)) | ALWAYS_UNCACHABLE_TABLES,
     "ADDITIONAL_TABLES": lambda value: list(_items(value)),
+    "WRITE_DEPENDENTS": _convert_write_dependents,
     "QUERY_KEYGEN": lambda value: _import_keygen("QUERY_KEYGEN", value),
     "TABLE_KEYGEN": lambda value: _import_keygen("TABLE_KEYGEN", value),
 }
@@ -130,6 +140,7 @@ class OrmSettings:
     UNCACHABLE_TABLES: frozenset[str]
     ADDITIONAL_TABLES: list[str]
     FINAL_SQL_CHECK: bool
+    WRITE_DEPENDENTS: dict[str, frozenset[str]]
     QUERY_KEYGEN: Callable[..., str]
     TABLE_KEYGEN: Callable[..., str]
 

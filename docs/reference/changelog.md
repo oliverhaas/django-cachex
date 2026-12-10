@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Improvements
+
+- A database trigger that writes to another table, such as one that django-pgtrigger or django-pghistory installs, left the cached queries on that table stale until they expired. A write to a table now also invalidates the tables that the triggers on it write. Each process reads the triggers of a cached database at its first write to it, with one query on the catalog, and again after a migration that changes a trigger. For writes that the ORM cache does not find in a trigger, such as SQL built with `EXECUTE`, the new setting `CACHEX_ORM["WRITE_DEPENDENTS"]`, such as `{"shop_orderline": ["shop_order"]}`, lists more tables. The `cachex_orm.E008` check reports a value that is not a dict of lists, tuples or sets. See [Triggers](../user-guide/orm-cache.md#triggers).
+
 ## 0.17.1 (December 2026)
 
 ### Fixes

@@ -51,8 +51,9 @@ All settings live in the `CACHEX_ORM` dict, with upper-case keys. An unknown key
 | `DATABASES` | `"supported_only"` | Aliases whose queries are cached: `"supported_only"` for every PostgreSQL and SQLite alias except replicas (aliases with a `TEST["MIRROR"]`), or a list, tuple or set of aliases. |
 | `TIMEOUT` | the cache's default timeout | Seconds a result is kept. `None` keeps it until the cache evicts it, even after a write (see [Eviction](#eviction)). |
 | `ONLY_CACHABLE_TABLES` | `()` | If set, only queries whose tables are all listed are cached. |
-| `UNCACHABLE_TABLES` | `()` | Queries reading one of these tables are not cached, and writes to them invalidate nothing. `django_migrations` is never cached. |
+| `UNCACHABLE_TABLES` | `()` | Queries reading one of these tables are not cached, and writes to them invalidate only the other tables that the writes change, such as through a trigger (see [Triggers](#triggers)). `django_migrations` is never cached. |
 | `ADDITIONAL_TABLES` | `()` | Tables no model covers, to look for in raw SQL. |
+| `WRITE_DEPENDENTS` | `{}` | Maps a table to tables that a write to it also changes and that the ORM cache does not find in its triggers (see [Triggers](#triggers)). |
 | `FINAL_SQL_CHECK` | `False` | Also search the final SQL of every query for table names in double quotes, such as those in a `Func` template. |
 | `QUERY_KEYGEN` | `"django_cachex.orm.utils.readable_query_key"` | Callable, or its dotted path, that builds the key of a query's result (see [Cache keys](#cache-keys)). |
 | `TABLE_KEYGEN` | `"django_cachex.orm.utils.readable_table_key"` | Callable, or its dotted path, that builds the key of a table's generation (see [Cache keys](#cache-keys)). |
@@ -83,6 +84,24 @@ A write changes the generations of its tables twice: right before the statement 
 With [client tracking](client-tracking.md), the writing process still gets the new rows after the write returns. Another process gets them after the server's invalidation of the second change reaches it, about one network delay after that change. The invalidation normally arrives well before a task message reaches a worker, and the new rows show at most `max_staleness` after the change.
 
 Without [client tracking](client-tracking.md), a cached read costs one round trip to the cache, an `MGET` of the generations and the result, and a miss two. With it, a lookup whose keys all have copies sends no command, and any other lookup takes one round trip. A write under autocommit, or the commit of a transaction that wrote, costs two. Reads go to the primary even when the cache alias lists replicas, since a replica can lag behind a write. On a redis-py or valkey-py cluster, `read_from_replicas` or a `load_balancing_strategy` in the alias's `OPTIONS` sends them to replicas, which can serve the old rows until they have caught up with a write.
+
+### Triggers
+
+A database trigger can write to tables that the statement does not name. For example, a trigger on `shop_orderline` that updates `shop_order.total` changes `shop_order` on a write to `shop_orderline`. The ORM cache reads the triggers of each cached database, including those that django-pgtrigger and django-pghistory install, and finds the tables that each trigger writes with `UPDATE`, `INSERT INTO`, `DELETE FROM`, `MERGE INTO` or `TRUNCATE`. An ORM write or a raw SQL write to the trigger's table invalidates those tables too, and so does a delete that reaches the table through a database-level `on_delete`. Any write to the table does, even one that the trigger ignores, such as an insert when the trigger runs on delete. The tables that the triggers on those tables write are included, and so on. A write to a table in `UNCACHABLE_TABLES` still invalidates the tables that its triggers write. Inside a transaction, queries on those tables go to the database after such a write, so they read the rows that the trigger wrote.
+
+Each process reads the triggers of a database at its first write to it, with one query on the catalog (`pg_trigger` and `pg_proc` on PostgreSQL, `sqlite_master` on SQLite). The query does not show in `connection.queries`, so `assertNumQueries()` does not count it. The process reads the triggers again after a change of `CACHEX_ORM` or `DATABASES`, and after a statement through Django's connection that creates, alters or drops a trigger or a function, such as a migration that adds a trigger. Other processes keep the triggers that they read until they restart, so restart them after such a migration, as a deploy does.
+
+The ORM cache does not find SQL built with `EXECUTE`, writes in the functions that a trigger function calls, or rules. List the tables that they write in `WRITE_DEPENDENTS`, which a write follows like the triggers:
+
+```python
+CACHEX_ORM = {
+    "WRITE_DEPENDENTS": {
+        "shop_orderline": ["shop_order"],
+    },
+}
+```
+
+A comment or a string in a trigger function that reads like a write, such as `-- update shop_order later`, makes writes to the trigger's table invalidate the table that it names. [`invalidate()`](#invalidate) does not add the tables that triggers write.
 
 ### Cache keys
 
@@ -180,7 +199,7 @@ from django_cachex.orm.api import invalidate, orm_cache_disabled, orm_cached, ta
 
 ### invalidate()
 
-`invalidate(*tables_or_models, cache_alias=None, db_alias=None)` invalidates the cached queries of the given tables, models or `"app_label.ModelName"` strings, or of every table when none are given. `cache_alias` and `db_alias` narrow it to one cache or database. Call it after changing data the ORM cache cannot see, such as a bulk load through another client.
+`invalidate(*tables_or_models, cache_alias=None, db_alias=None)` invalidates the cached queries of the given tables, models or `"app_label.ModelName"` strings, or of every table when none are given. It does not add the tables that [triggers](#triggers) on them write: name those too. `cache_alias` and `db_alias` narrow it to one cache or database. Call it after changing data the ORM cache cannot see, such as a bulk load through another client.
 
 If a cache cannot be reached, it still invalidates the others, then raises one `InvalidationError` naming the caches and databases that failed.
 
@@ -314,10 +333,11 @@ python manage.py invalidate_orm_cache shop.Order --cache default --db default
 | `cachex_orm.E005` | The cache could not be loaded. |
 | `cachex_orm.E006` | A database listed in `DATABASES` is neither PostgreSQL nor SQLite. It is not cached. |
 | `cachex_orm.E007` | A table setting is not a list, tuple or set, like `("django_session")` without its comma. The value counts as empty. |
+| `cachex_orm.E008` | `WRITE_DEPENDENTS` is not a dict of lists, tuples or sets, like `{"shop_orderline": "shop_order"}`. Such a value counts as empty. |
 
 ## Limits
 
-- The ORM cache does not see writes by other applications and database clients, triggers and rules, or `COPY`. It does not see writes by stored procedures and functions either, whether run with `callproc()` or with `CALL` or `SELECT f()` through `execute()`. SQLite's `executescript()` bypasses it too. Call `invalidate()` or `invalidate_orm_cache` after them. Deletes follow the foreign keys that Django declares with a database-level `on_delete` (`DB_CASCADE`, `DB_SET_NULL`, `DB_SET_DEFAULT`). `TRUNCATE ... CASCADE` follows every table that references a truncated one.
+- The ORM cache does not see writes by other applications and database clients, rules, or `COPY`. It does not see writes by stored procedures and functions either, whether run with `callproc()` or with `CALL` or `SELECT f()` through `execute()`. SQLite's `executescript()` bypasses it too. Call `invalidate()` or `invalidate_orm_cache` after them, or list the tables that rules write in [`WRITE_DEPENDENTS`](#triggers). It finds most tables that triggers write (see [Triggers](#triggers)). Deletes follow the foreign keys that Django declares with a database-level `on_delete` (`DB_CASCADE`, `DB_SET_NULL`, `DB_SET_DEFAULT`). `TRUNCATE ... CASCADE` follows every table that references a truncated one.
 - Raw SQL writes are recognized by keyword (`INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `ALTER`, `CREATE`, `DROP`, `REFRESH`, `REPLACE INTO`, `MERGE INTO`) and their tables by name. Tables without a model are found only when listed in `ADDITIONAL_TABLES`. Transactions opened with a raw `BEGIN` are not seen, so use `atomic()`.
 - Results read from a view are cached under the view's name, so writes to the tables behind it do not invalidate them. List views in `UNCACHABLE_TABLES`, or `invalidate()` them after such writes. `REFRESH MATERIALIZED VIEW` invalidates the view it names.
 - A result is keyed by the database alias, SQL and parameters. If the same SQL returns other rows depending on session state, such as django-tenants' per-tenant `search_path` or a row-level security policy reading a session setting, one tenant is served another's rows. Add that state to the query key (see [Cache keys](#cache-keys)).

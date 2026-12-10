@@ -17,7 +17,7 @@ from django.db.models import Count
 from django.db.models.expressions import RawSQL
 
 from tests.orm.app.models import MixedCaseModel, Test, TestChild, TestParent, UnmanagedModel
-from tests.orm.utils import assert_num_queries, override_orm_settings
+from tests.orm.utils import assert_num_queries, assert_query_cached, override_orm_settings
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -1013,3 +1013,131 @@ def test_loaddata(row):
 
     with assert_num_queries(1):
         assert [t.name for t in Test.objects.all()] == ["test1", "test2"]
+
+
+DEPENDENTS = {"ormtest_test": ["ormtest_testparent"]}
+
+
+def _raw_update():
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE ormtest_test SET name = 'new'")
+
+
+WRITES = [
+    pytest.param(lambda: Test.objects.create(name="test2"), id="create"),
+    pytest.param(lambda: Test.objects.get().save(), id="save"),
+    pytest.param(lambda: Test.objects.bulk_create([Test(name="test2")]), id="bulk_create"),
+    pytest.param(lambda: Test.objects.update(name="new"), id="update"),
+    pytest.param(lambda: Test.objects.get().delete(), id="delete"),
+    pytest.param(_raw_update, id="raw_sql"),
+]
+
+
+@pytest.fixture
+def parent_names(row):
+    """The cached names of the TestParent rows, whose table depends on the table of Test."""
+    TestParent.objects.create(name="parent")
+    names = TestParent.objects.values_list("name", flat=True)
+    with override_orm_settings(WRITE_DEPENDENTS=DEPENDENTS):
+        assert_query_cached(names, ["parent"])
+        yield names
+
+
+@pytest.mark.parametrize("write", WRITES)
+def test_write_invalidates_dependents(parent_names, write):
+    write()
+    assert_query_cached(parent_names, ["parent"])
+
+
+@pytest.mark.parametrize("write", WRITES)
+def test_write_to_uncachable_table_invalidates_dependents(parent_names, write):
+    with override_orm_settings(UNCACHABLE_TABLES=("ormtest_test",)):
+        write()
+    assert_query_cached(parent_names, ["parent"])
+
+
+def test_dependents_in_transaction(parent_names):
+    with transaction.atomic():
+        Test.objects.create(name="test2")
+        assert_query_cached(parent_names, ["parent"], after=1)
+    assert_query_cached(parent_names, ["parent"])
+
+
+UPDATE_PARENTS = "UPDATE ormtest_testparent SET name = 'new';"
+
+
+@pytest.fixture
+def trigger(request):
+    """A TestParent row named old, then a trigger that runs ``request.param`` after each insert into Test.
+
+    The ORM cache reads the triggers for the write of the row, before this one exists.
+    """
+    TestParent.objects.create(name="old")
+    if connection.vendor == "postgresql":
+        create = [
+            (
+                "CREATE FUNCTION ormtest_trigger() RETURNS trigger LANGUAGE plpgsql AS "
+                f"$$ BEGIN {request.param} RETURN NULL; END $$"
+            ),
+            "CREATE TRIGGER ormtest_trigger AFTER INSERT ON ormtest_test FOR EACH ROW EXECUTE FUNCTION ormtest_trigger()",
+        ]
+        drop = "DROP FUNCTION ormtest_trigger() CASCADE"
+    else:
+        create = [f"CREATE TRIGGER ormtest_trigger AFTER INSERT ON ormtest_test BEGIN {request.param} END"]
+        drop = "DROP TRIGGER ormtest_trigger"
+    with connection.cursor() as cursor:
+        for sql in create:
+            cursor.execute(sql)
+    yield
+    with connection.cursor() as cursor:
+        cursor.execute(drop)
+
+
+@pytest.mark.parametrize(
+    ("trigger", "names"),
+    [
+        pytest.param(UPDATE_PARENTS, ["new"], id="update"),
+        pytest.param("""insert into "ormtest_testparent" (name) values ('new');""", ["new", "old"], id="insert"),
+        pytest.param("DELETE FROM ormtest_testparent;", [], id="delete"),
+        pytest.param(
+            "UPDATE ONLY \"public\".ormtest_testparent SET name = 'new';",
+            ["new"],
+            id="qualified",
+            marks=pytest.mark.skipif(connection.vendor != "postgresql", reason="SQLite has no schemas or ONLY."),
+        ),
+    ],
+    indirect=["trigger"],
+)
+@pytest.mark.usefixtures("trigger")
+def test_trigger_write(names):
+    queryset = TestParent.objects.order_by("name").values_list("name", flat=True)
+    assert_query_cached(queryset, ["old"])
+    Test.objects.create(name="test")
+    assert_query_cached(queryset, names)
+
+
+@pytest.mark.parametrize(
+    "trigger",
+    ["INSERT INTO auth_group (name) SELECT name FROM ormtest_testparent;"],
+    indirect=True,
+)
+@pytest.mark.usefixtures("trigger")
+def test_trigger_read_leaves_table_cached():
+    parents = TestParent.objects.values_list("name", flat=True)
+    groups = Group.objects.values_list("name", flat=True)
+    assert_query_cached(parents, ["old"])
+    assert_query_cached(groups, [])
+    Test.objects.create(name="test")
+    assert_query_cached(parents, ["old"], before=0)
+    assert_query_cached(groups, ["old"])
+
+
+@pytest.mark.parametrize("trigger", [UPDATE_PARENTS], indirect=True)
+@pytest.mark.usefixtures("trigger")
+def test_trigger_write_invalidates_write_dependents():
+    Group.objects.create(name="group")
+    groups = Group.objects.values_list("name", flat=True)
+    with override_orm_settings(WRITE_DEPENDENTS={"ormtest_testparent": ["auth_group"], "auth_group": ["ormtest_test"]}):
+        assert_query_cached(groups, ["group"])
+        Test.objects.create(name="test")
+        assert_query_cached(groups, ["group"])

@@ -26,9 +26,11 @@ from django_cachex.orm.utils import (
     _get_tables_from_sql,
     deletion_dependents,
     filter_cachable,
+    forget_write_dependents,
     models_of_tables,
     query_key_and_tables,
     tables_in_sql,
+    write_dependents,
 )
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,8 @@ SQL_DATA_CHANGE_RE = re.compile(
     r"\b(?:insert|update|delete|truncate|alter|create|drop|refresh)\b|\b(?:replace|merge)\s+into\b",
 )
 _TRUNCATE_CASCADE_RE = re.compile(r"\btruncate\b.*\bcascade\b", flags=re.DOTALL)
+# A statement that creates, changes or drops a trigger or a function, such as the one a trigger runs.
+_TRIGGER_DDL_RE = re.compile(r"\s*(?:create|alter|drop)\b.*?\b(?:trigger|function)\b", flags=re.DOTALL)
 
 # Set on a connection while a compiler runs, so the cursor patch leaves the
 # compiler's SQL alone.
@@ -220,6 +224,8 @@ def _patch_write(original: Callable[..., Any]) -> Callable[..., Any]:
             tables = {meta.db_table}
             if isinstance(compiler, SQLDeleteCompiler):
                 tables |= deletion_dependents([meta.model])
+            # Before filter_cachable(): a write to an uncachable table still changes its dependents.
+            tables |= write_dependents(connection, tables)
             return _write(connection, filter_cachable(tables), lambda: original(compiler, *args, **kwargs))
         finally:
             setattr(connection, _COMPILING, was_compiling)
@@ -241,8 +247,12 @@ def _patch_cursor(original: Callable[..., Any]) -> Callable[..., Any]:
             truncate = bool(_TRUNCATE_CASCADE_RE.search(lowered))
             if tables and (truncate or "delete" in lowered):
                 tables |= deletion_dependents(models_of_tables(tables), truncate=truncate)
-            tables = filter_cachable(tables)
-        return _write(connection, tables, lambda: original(cursor, sql, *args, **kwargs))
+            tables = filter_cachable(tables | write_dependents(connection, tables))
+        try:
+            return _write(connection, tables, lambda: original(cursor, sql, *args, **kwargs))
+        finally:
+            if _TRIGGER_DDL_RE.match(lowered):
+                forget_write_dependents(connection.alias)
 
     return inner
 

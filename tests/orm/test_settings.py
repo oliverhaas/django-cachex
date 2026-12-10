@@ -17,7 +17,7 @@ from django.test import override_settings
 from django_cachex.orm.api import invalidate
 from django_cachex.orm.apps import check_cache
 from django_cachex.orm.settings import DEFAULTS, SUPPORTED_ONLY, database_vendor, orm_settings, supported_databases
-from django_cachex.orm.utils import _get_tables
+from django_cachex.orm.utils import _get_tables, write_dependents
 from tests.orm.app.models import Test, TestChild, TestParent, UnmanagedModel
 from tests.orm.utils import assert_num_queries, assert_query_cached, override_orm_settings
 
@@ -314,6 +314,25 @@ def test_table_settings_of_another_type():
         # Each counts as empty.
         assert {"django_migrations"} == orm_settings.UNCACHABLE_TABLES
         assert orm_settings.ADDITIONAL_TABLES == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(["ormtest_test"], id="list"),
+        pytest.param({"ormtest_test": "ormtest_testparent"}, id="string_of_dependents"),
+    ],
+)
+def test_write_dependents_of_another_type(value):
+    error = Error(
+        "`CACHEX_ORM['WRITE_DEPENDENTS']` must be a dict whose values are lists, tuples, frozensets or sets of "
+        "table names.",
+        hint="Write {'shop_orderline': ['shop_order']}, not {'shop_orderline': 'shop_order'}.",
+        id="cachex_orm.E008",
+    )
+    with override_orm_settings(WRITE_DEPENDENTS=value):
+        assert run_checks(tags=[Tags.models], databases=[]) == [error]
+        assert write_dependents(connection, {"ormtest_test"}) == set()
 
 
 @pytest.mark.parametrize("name", ["QUERY_KEYGEN", "TABLE_KEYGEN"])
