@@ -7,6 +7,7 @@ The form values mostly name what ``fill()`` stores, so that the actions get past
 
 import os
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlencode
 
 from django.core.cache import caches
 from django.urls import reverse
@@ -93,7 +94,7 @@ def test_every_key_action_answers_with_a_message(admin_client: Client, test_cach
     cache.clear()
     fill(cache, key_type)
 
-    response = admin_client.post(key_url(alias), form | {"action": action}, query_params=query, follow=True)
+    response = admin_client.post(f"{key_url(alias)}?{urlencode(query)}", form | {"action": action}, follow=True)
 
     assert response.status_code == 200
     assert b'class="messagelist"' in response.content
