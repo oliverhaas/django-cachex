@@ -1233,6 +1233,20 @@ serializer.</p>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="go">uv add django-cachex[orjson]</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="go">uv add django-cachex[ormsgpack]</span>
 </span></code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">orjson has unfixed security bugs</p>
+<p>As of December 2026, orjson 2.0.10 to 3.13.0, the newest release, have known
+vulnerabilities, and no release fixes them. Encoding some nested or mixed
+lists can write past a buffer, which can crash the process or run an
+attacker's code
+(<a href="https://github.com/advisories/GHSA-x24x-6cph-g679">GHSA-x24x-6cph-g679</a>,
+<a href="https://github.com/advisories/GHSA-gxwc-9pfr-x84p">GHSA-gxwc-9pfr-x84p</a>).
+Decoding crafted JSON can give a value to the wrong key
+(<a href="https://github.com/advisories/GHSA-8w9h-qcf8-jg86">GHSA-8w9h-qcf8-jg86</a>).
+Do not use <code>OrjsonSerializer</code> for data that users can influence.
+<code>JsonSerializer</code> does not use orjson and reads the values that orjson
+wrote, so you can switch to it without clearing the cache.</p>
+</div>
 <p>orjson publishes no wheels for the free-threaded build (cp314t), so use another
 serializer on 3.14t.</p>
 <h2 id="constructor-options">Constructor options<a class="headerlink" href="#constructor-options" title="Permanent link">&para;</a></h2>
@@ -1373,8 +1387,9 @@ comes back as that type, and the caller converts it on read. A cross means
 <p>Two primitives have limits. orjson stores a <code>float</code> NaN or infinity as <code>null</code>, so it comes back as <code>None</code>. An <code>int</code> below <code>-2**63</code> or above <code>2**64 - 1</code> makes <code>dumps</code> raise <code>SerializerError</code> on msgpack, orjson and ormsgpack.</p>
 <p>For Django model instances and types the table does not list, use <code>pickle</code> or
 a custom serializer. For JSON-compatible values, <code>orjson</code> and <code>ormsgpack</code> are
-the fastest encoders on batch writes, and <code>json</code> is the slowest. The encoder
-changes single-key operations little. See the
+the fastest encoders on batch writes, and <code>json</code> is the slowest. Read the
+warning above before you pick <code>orjson</code>. The encoder changes single-key
+operations little. See the
 <a href="../../reference/benchmarks/#serializers">serializer benchmark</a>.</p>
 <h2 id="fallback-for-migration">Fallback for Migration<a class="headerlink" href="#fallback-for-migration" title="Permanent link">&para;</a></h2>
 <p>To migrate between formats, pass a list of serializers. The cache writes with
