@@ -38,6 +38,9 @@ uv add django-cachex[orjson]
 uv add django-cachex[ormsgpack]
 ```
 
+orjson publishes no wheels for the free-threaded build (cp314t), so use another
+serializer on 3.14t.
+
 ## Constructor options
 
 `serializer` takes a dotted path, a class or an instance. The cache instantiates a dotted path or class with no arguments, so pass an instance to set an option. Two serializers take a keyword-only option:
