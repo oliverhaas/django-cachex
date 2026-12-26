@@ -141,12 +141,20 @@ def test_glide_tls_setting_connects_to_a_tls_server(
 
 
 @POOL_ADAPTERS
-def test_socket_timeout_cuts_a_longer_blocking_command_short(build_cache, redis_container, resp_adapter):
+def test_socket_timeout_ends_the_wait_for_a_server_that_does_not_answer(
+    build_cache,
+    redis_container,
+    pause_server,
+    resp_adapter,
+):
     driver = importlib.import_module(ADAPTER_IMAGES[resp_adapter][1])
     cache = build_cache(f"redis://{redis_container.host}:{redis_container.port}/0", socket_timeout=0.2)
+    cache.set("unanswered", "value")
+
+    pause_server(750)
 
     with pytest.raises(driver.exceptions.TimeoutError):
-        cache.blpop("empty-queue", timeout=2)
+        cache.get("unanswered")
 
 
 @POOL_ADAPTERS
