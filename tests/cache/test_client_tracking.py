@@ -1302,6 +1302,50 @@ def test_a_server_that_drops_each_new_tracking_connection_is_retried_with_backof
     assert 2 <= len(accepted) < 20
 
 
+def _answer(server, reply, answered, finished):
+    conn, _ = server.accept()
+    parser = Parser()
+    with conn:
+        while parser.gets() is NEED_MORE and (data := conn.recv(65536)):
+            parser.feed(data)
+        conn.sendall(reply)
+        answered.set()
+        finished.wait(10.0)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        b"-NOPERM no permission\r\n",
+        b"+QUEUED\r\n",
+        b"$2\r\nOK\r\n",
+        b"!!\r\n",
+        b"+OK\r\n+PONG\r\n",
+        b"+OK\r\n:1\r\n",
+        b"+OK\r\n!!\r\n",
+    ],
+)
+def test_an_unexpected_reply_ends_the_tracking_connection(reply):
+    answered, finished = threading.Event(), threading.Event()
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        serving = threading.Thread(target=_answer, args=(server, reply, answered, finished), daemon=True)
+        serving.start()
+        listener = Listener(_Adapter(server.getsockname()), "p:", 1.0, LocalStore(1024 * 1024))
+        listener.start()
+        assert answered.wait(5.0)
+        time.sleep(0.3)
+        served = listener.drain()
+        up, _ = listener.status()
+        alive = listener._thread.is_alive()
+        finished.set()
+        listener.stop()
+        serving.join(5.0)
+
+    assert not served
+    assert not up
+    assert alive
+
+
 MODES = ["sync", "async"]
 SET_SCRIPT = "return redis.call('SET', KEYS[1], ARGV[1])"
 

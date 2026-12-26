@@ -3760,37 +3760,133 @@ def test_zadd_unhashable_member_rejected(admin_client: Client, test_cache: RespC
     assert "cannot be used as sorted set members" in content
 
 
+def _message(client: Client, alias: str, key: str, form: dict[str, str]) -> str:
+    """Submit ``form`` on a key's page and return the messages that the user sees next."""
+    response = client.post(_key_detail_url(alias, key), form, follow=True)
+    assert response.status_code == 200
+    return " ".join(m.get_text() for m in BeautifulSoup(response.content, "html.parser").select(".messagelist li"))
+
+
+def _fill_one_of_each_type(cache: RespCache) -> None:
+    cache.set("msg:string", "a", timeout=None)
+    cache.rpush("msg:list", "a")
+    cache.sadd("msg:set", "a")
+    cache.hset("msg:hash", "a", 1)
+    cache.zadd("msg:zset", {"a": 1.0})
+    cache.xadd("msg:stream", {"a": 1}, "1-0")
+
+
 @pytest.mark.parametrize(
-    ("action", "expected"),
+    ("key", "form", "expected"),
     [
-        ("srem", "Member is required."),
-        ("zrem", "Member is required."),
-        ("hdel", "Field name is required."),
+        ("string", {"action": "set_ttl", "ttl_value": "soon"}, "Invalid TTL"),
+        ("string", {"action": "set_ttl", "ttl_value": ""}, "no TTL"),
+        ("list", {"action": "lpush", "value": " "}, "required"),
+        ("list", {"action": "rpush", "value": ""}, "required"),
+        ("list", {"action": "lrem", "value": ""}, "required"),
+        ("list", {"action": "lrem", "value": "missing"}, "not found"),
+        ("list", {"action": "ltrim", "trim_start": "x"}, "must be integers"),
+        ("list", {"action": "lset", "index": "x", "value": "b"}, "must be an integer"),
+        ("list", {"action": "lset", "index": "5", "value": "b", "original_sha1": "0"}, "no longer exists"),
+        ("set", {"action": "sadd", "member": ""}, "required"),
+        ("set", {"action": "sadd", "member": "a"}, "already exists"),
+        ("set", {"action": "srem", "member": ""}, "required"),
+        ("set", {"action": "srem", "member": "missing"}, "not found"),
+        ("set", {"action": "supdate", "member": "a", "new_member": ""}, "required"),
+        ("set", {"action": "supdate", "member": "a", "new_member": "a"}, "unchanged"),
+        ("hash", {"action": "hset", "field": "", "field_value": "1"}, "required"),
+        ("hash", {"action": "hset", "field": "b", "field_value": "1", "original_sha1": "0"}, "no longer exists"),
+        ("hash", {"action": "hset", "field": "a", "field_value": "2", "original_sha1": "0"}, "Conflict"),
+        ("hash", {"action": "hupdate", "field": "a", "new_field": ""}, "required"),
+        ("hash", {"action": "hupdate", "field": "a", "new_field": "b", "original_sha1": "0"}, "Conflict"),
+        ("hash", {"action": "hdel", "field": ""}, "required"),
+        ("hash", {"action": "hdel", "field": "missing"}, "not found"),
+        ("zset", {"action": "zadd", "member": "a", "score_value": ""}, "required"),
+        ("zset", {"action": "zadd", "member": "a", "score_value": "high"}, "must be a number"),
+        ("zset", {"action": "zadd", "member": "a", "score_value": "nan"}, "Could not"),
+        ("zset", {"action": "zrem", "member": ""}, "required"),
+        ("zset", {"action": "zrem", "member": "missing"}, "not found"),
+        ("zset", {"action": "zupdate", "member": "a", "new_member": "", "score_value": "1"}, "required"),
+        ("zset", {"action": "zupdate", "member": "a", "new_member": "[1]", "score_value": "1"}, "cannot be used"),
+        ("zset", {"action": "zupdate", "member": "a", "new_member": "b", "score_value": "x"}, "must be a number"),
+        (
+            "zset",
+            {"action": "zupdate", "member": "a", "new_member": "b", "score_value": "1", "original_score": "9"},
+            "Conflict",
+        ),
+        ("stream", {"action": "xadd", "field": "a", "field_value": ""}, "required"),
+        ("stream", {"action": "xdel", "entry_id": ""}, "required"),
+        ("stream", {"action": "xdel", "entry_id": "9-0"}, "not found"),
+        ("stream", {"action": "xdel", "entry_id": "x"}, "Could not"),
+        ("stream", {"action": "xtrim", "maxlen": ""}, "required"),
+        ("stream", {"action": "xtrim", "maxlen": "many"}, "must be a number"),
+        ("stream", {"action": "xtrim", "maxlen": "-1"}, "Could not"),
     ],
+    ids=lambda value: value if isinstance(value, str) else "-".join(value.values()),
 )
-def test_blank_input_reports_an_error(
+def test_input_without_an_effect_says_why(
     admin_client: Client,
     test_cache: RespCache,
-    action: str,
+    key: str,
+    form: dict[str, str],
     expected: str,
 ):
-    """A blank field used to redirect with no message at all, which reads as
-    a successful no-op.
-    """
-    if action == "srem":
-        test_cache.sadd("blank:set", "a")
-    elif action == "zrem":
-        test_cache.zadd("blank:set", {"a": 1.0})
-    else:
-        test_cache.hset("blank:set", "a", "1")
+    _fill_one_of_each_type(test_cache)
 
-    response = admin_client.post(
-        _key_detail_url("default", "blank:set"),
-        {"action": action, "member": "", "field": ""},
-        follow=True,
-    )
+    assert expected in _message(admin_client, "default", f"msg:{key}", form)
 
-    assert expected in response.content.decode()
+    assert test_cache.get("msg:string") == "a"
+    assert test_cache.lrange("msg:list", 0, -1) == ["a"]
+    assert test_cache.smembers("msg:set") == {"a"}
+    assert test_cache.hgetall("msg:hash") == {"a": 1}
+    assert test_cache.zrange("msg:zset", 0, -1, withscores=True) == [("a", 1.0)]
+    assert test_cache.xrange("msg:stream") == [("1-0", {"a": 1})]
+
+
+@pytest.mark.parametrize(
+    ("key", "form", "method"),
+    [
+        ("string", {"action": "delete"}, "delete"),
+        ("string", {"action": "update", "value": "b"}, "set"),
+        ("string", {"action": "set_ttl", "ttl_value": "5"}, "expire"),
+        ("list", {"action": "lpop"}, "lpop"),
+        ("list", {"action": "rpop"}, "rpop"),
+        ("list", {"action": "lpush", "value": "b"}, "lpush"),
+        ("list", {"action": "rpush", "value": "b"}, "rpush"),
+        ("list", {"action": "lrem", "value": "a"}, "lrem"),
+        ("list", {"action": "ltrim"}, "ltrim"),
+        ("set", {"action": "sadd", "member": "b"}, "sadd"),
+        ("set", {"action": "srem", "member": "a"}, "srem"),
+        ("set", {"action": "supdate", "member": "a", "new_member": "b"}, "sadd"),
+        ("set", {"action": "spop"}, "spop"),
+        ("hash", {"action": "hset", "field": "a", "field_value": "2"}, "hset"),
+        ("hash", {"action": "hupdate", "field": "a", "new_field": "b", "field_value": "2"}, "hset"),
+        ("hash", {"action": "hdel", "field": "a"}, "hdel"),
+        ("zset", {"action": "zrem", "member": "a"}, "zrem"),
+        ("zset", {"action": "zupdate", "member": "a", "new_member": "b", "score_value": "1"}, "zadd"),
+        ("zset", {"action": "zpopmin"}, "zpopmin"),
+        ("stream", {"action": "xadd", "field": "a", "field_value": "1"}, "xadd"),
+        ("stream", {"action": "xdel", "entry_id": "1-0"}, "xdel"),
+        ("stream", {"action": "xtrim", "maxlen": "0"}, "xtrim"),
+    ],
+    ids=lambda value: value["action"] if isinstance(value, dict) else None,
+)
+def test_backend_error_is_reported_without_the_password(
+    admin_client: Client,
+    test_cache: RespCache,
+    mocker,
+    key: str,
+    form: dict[str, str],
+    method: str,
+):
+    _fill_one_of_each_type(test_cache)
+    error = ConnectionError("cannot reach redis://user:hunter2@cache:6379/0")
+    mocker.patch.object(type(test_cache), method, side_effect=error)
+
+    message = _message(admin_client, "default", f"msg:{key}", form)
+
+    assert "cannot reach" in message
+    assert "hunter2" not in message
 
 
 def _help_href(content: str) -> str:
@@ -4954,11 +5050,21 @@ def test_container_page_error_is_masked(admin_client: Client, test_cache: RespCa
     _assert_masked(response.content.decode())
 
 
+@pytest.mark.parametrize(
+    ("url", "argument", "method", "form"),
+    [
+        (_cache_detail_url, ["default"], "flush_db", {"action": "flush_db"}),
+        (_cache_detail_url, ["default"], "clear_all_versions", {"action": "clear_all_versions"}),
+        (_key_list_url, ["default"], "clear", {"action": "clear_cache"}),
+        (_cache_list_url, [], "clear", {"action": "flush_selected", "_selected_action": ["default"]}),
+    ],
+    ids=["flush_db", "clear_all_versions", "clear_cache", "flush_selected"],
+)
 @pytest.mark.usefixtures("_allow_flush")
-def test_cache_detail_flush_error_is_masked(admin_client: Client, test_cache: RespCache, mocker):
-    mocker.patch.object(type(test_cache), "flush_db", side_effect=_ERROR)
+def test_flush_error_is_masked(admin_client: Client, test_cache: RespCache, mocker, url, argument, method, form):
+    mocker.patch.object(type(test_cache), method, side_effect=_ERROR)
 
-    response = admin_client.post(_cache_detail_url("default"), {"action": "flush_db"}, follow=True)
+    response = admin_client.post(url(*argument), form, follow=True)
 
     assert response.status_code == 200
     _assert_masked(response.content.decode())

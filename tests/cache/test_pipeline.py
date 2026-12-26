@@ -2040,3 +2040,104 @@ def test_set_nx_and_xx_together_raise_value_error(cache: RespCache):
     with pytest.raises(ValueError, match="at most one of nx and xx"):
         pipe.set("pipe_nx_xx", "v", nx=True, xx=True)
     assert pipe.execute() == []
+
+
+STREAM_STEPS = [
+    ("xadd", ("{stream}", {"n": 1, "name": "a"}, "1-0"), {}),
+    ("xadd", ("{stream}", {"n": 2}, "2-0"), {}),
+    ("xadd", ("{stream}", {"n": 3}, "3-0"), {}),
+    ("xadd", ("{absent}", {"n": 1}), {"nomkstream": True}),
+    ("xlen", ("{stream}",), {}),
+    ("xrange", ("{stream}",), {"count": 2}),
+    ("xrevrange", ("{stream}",), {"count": 2}),
+    ("xread", ({"{stream}": "1-0"},), {"count": 1}),
+    ("xread", ({"{stream}": "3-0"},), {}),
+    ("xgroup_create", ("{stream}", "group", "0"), {}),
+    ("xgroup_create", ("{other}", "group"), {"mkstream": True}),
+    ("xreadgroup", ("group", "consumer", {"{stream}": ">"}), {"count": 2}),
+    ("xreadgroup", ("group", "consumer", {"{other}": ">"}), {}),
+    ("xack", ("{stream}", "group", "1-0"), {}),
+    ("xack", ("{stream}", "group"), {}),
+    ("xgroup_setid", ("{stream}", "group", "3-0"), {}),
+    ("xgroup_delconsumer", ("{stream}", "group", "consumer"), {}),
+    ("xgroup_destroy", ("{stream}", "group"), {}),
+    ("xgroup_destroy", ("{stream}", "group"), {}),
+    ("xinfo_groups", ("{stream}",), {}),
+    ("xdel", ("{stream}", "2-0", "9-0"), {}),
+    ("xtrim", ("{stream}",), {"maxlen": 1, "approximate": False}),
+    ("xrange", ("{stream}",), {}),
+]
+
+
+def _stream_step(cache_or_pipe: RespCache | Pipeline | AsyncPipeline, step: tuple, prefix: str):
+    """Run one of STREAM_STEPS on keys of its own; one hash tag keeps them in one cluster slot."""
+    name, args, kwargs = step
+
+    def rename(value: object) -> object:
+        if isinstance(value, str) and value.startswith("{"):
+            return f"{{{prefix}}}{value.strip('{}')}"
+        if isinstance(value, dict):
+            return {rename(k): v for k, v in value.items()}
+        return value
+
+    return getattr(cache_or_pipe, name)(*map(rename, args), **kwargs)
+
+
+def _without_prefix(result: object, prefix: str) -> object:
+    """Drop the per-run key prefix from the results of xread and xreadgroup."""
+    if isinstance(result, dict):
+        return {k.removeprefix(f"{{{prefix}}}"): v for k, v in result.items()}
+    return result
+
+
+def test_pipelined_stream_commands_answer_like_direct_calls(cache: RespCache):
+    direct = [_without_prefix(_stream_step(cache, step, "direct"), "direct") for step in STREAM_STEPS]
+
+    with cache.pipeline() as pipe:
+        for step in STREAM_STEPS:
+            _stream_step(pipe, step, "piped")
+        piped = [_without_prefix(result, "piped") for result in pipe.execute()]
+
+    names = [step[0] for step in STREAM_STEPS]
+    assert list(zip(names, piped, strict=True)) == list(zip(names, direct, strict=True))
+    assert piped[-1] == [("3-0", {"n": 3})]
+
+
+def test_pipelined_stream_info_answers_like_direct_calls(cache: RespCache):
+    cache.xadd("pipe_xinfo", {"n": 1}, "1-0")
+    cache.xgroup_create("pipe_xinfo", "group", "0")
+    cache.xreadgroup("group", "consumer", {"pipe_xinfo": ">"})
+
+    with cache.pipeline() as pipe:
+        pipe.xinfo_stream("pipe_xinfo").xinfo_groups("pipe_xinfo").xinfo_consumers("pipe_xinfo", "group")
+        stream, groups, consumers = pipe.execute()
+
+    assert stream == cache.xinfo_stream("pipe_xinfo")
+    assert groups == cache.xinfo_groups("pipe_xinfo")
+    assert [(c["name"], c["pending"]) for c in consumers] == [
+        (c["name"], c["pending"]) for c in cache.xinfo_consumers("pipe_xinfo", "group")
+    ]
+
+
+def test_pipeline_xadd_without_fields_raises_at_queue_time(cache: RespCache):
+    pipe = cache.pipeline()
+    with pytest.raises(ValueError, match="at least one field"):
+        pipe.xadd("pipe_xadd_empty", {})
+    assert pipe.execute() == []
+
+
+def test_pipeline_persist(cache: RespCache):
+    cache.set("pipe_persist", 1, timeout=100)
+
+    with cache.pipeline() as pipe:
+        pipe.persist("pipe_persist").persist("pipe_persist").persist("pipe_persist_missing").ttl("pipe_persist")
+        assert pipe.execute() == [True, False, False, None]
+
+
+@pytest.mark.parametrize("count", [None, 2, -5])
+def test_pipeline_srandmember_answers_like_the_direct_call(cache: RespCache, count: int | None):
+    cache.sadd("pipe_srandmember", 7)
+
+    with cache.pipeline() as pipe:
+        pipe.srandmember("pipe_srandmember", count)
+        assert pipe.execute() == [cache.srandmember("pipe_srandmember", count)]
