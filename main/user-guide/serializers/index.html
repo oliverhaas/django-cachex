@@ -1233,6 +1233,8 @@ serializer.</p>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="go">uv add django-cachex[orjson]</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="go">uv add django-cachex[ormsgpack]</span>
 </span></code></pre></div>
+<p>orjson publishes no wheels for the free-threaded build (cp314t), so use another
+serializer on 3.14t.</p>
 <h2 id="constructor-options">Constructor options<a class="headerlink" href="#constructor-options" title="Permanent link">&para;</a></h2>
 <p><code>serializer</code> takes a dotted path, a class or an instance. The cache instantiates a dotted path or class with no arguments, so pass an instance to set an option. Two serializers take a keyword-only option:</p>
 <table>
