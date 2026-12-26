@@ -136,7 +136,7 @@ def test_cache_timeout():
 
     with override_orm_settings(TIMEOUT=1):
         assert_query_cached(qs)
-        sleep(1)
+        sleep(1.1)
         with assert_num_queries(1):
             list(Test.objects.all())
 

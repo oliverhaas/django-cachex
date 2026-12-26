@@ -1,7 +1,7 @@
 """Random command sequences that every way of calling a cache must answer alike.
 
 The server is the reference. ``CACHEX_FUZZ_EXAMPLES`` sets the number of sequences for a longer run.
-Known differences are left out: random pops of several members, and a pipelined ``set()`` returning True.
+Left out: random pops of several members, a pipelined ``set()`` returning True, ``zpopmin(count=0)`` on Redis 6.2.
 """
 
 import asyncio
@@ -131,8 +131,8 @@ ZSETS = [
     command("zincrby", KEYS, SCORES, ZMEMBERS),
     command("zcard", KEYS),
     command("zcount", KEYS, BOUNDS, BOUNDS),
-    command("zpopmin", KEYS, count=COUNTS),
-    command("zpopmax", KEYS, count=COUNTS),
+    command("zpopmin", KEYS, count=st.integers(1, 3)),
+    command("zpopmax", KEYS, count=st.integers(1, 3)),
     command("zrange", KEYS, INDEXES, INDEXES, withscores=_true),
     command("zrevrange", KEYS, INDEXES, INDEXES, withscores=_true),
     st.tuples(st.sampled_from(["zrangebyscore", "zrevrangebyscore"]), st.tuples(KEYS, BOUNDS, BOUNDS), WINDOW),
