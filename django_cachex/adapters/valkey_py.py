@@ -1079,14 +1079,15 @@ class ValkeyPyAdapter(RespAdapterProtocol):
         client = self.get_client(key, write=True)
 
         if timeout is None:
-            return bool(client.persist(key))
+            # PERSIST also answers 0 for a key that has no expiry.
+            return bool(client.persist(key)) or bool(client.exists(key))
         return bool(client.expire(key, timeout))
 
     async def atouch(self, key: str, timeout: int | None) -> bool:
         client = await self.get_async_client(key, write=True)
 
         if timeout is None:
-            return bool(await client.persist(key))
+            return bool(await client.persist(key)) or bool(await client.exists(key))
         return bool(await client.expire(key, timeout))
 
     def delete(self, key: str) -> bool:

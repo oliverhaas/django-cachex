@@ -678,6 +678,24 @@ def _decode_xinfo(raw: Any) -> Any:
     return raw
 
 
+def _decode_xinfo_stream(raw: Any) -> Any:
+    """Decode XINFO STREAM, with its entries in the shape that redis-py and valkey-py give them."""
+    info = _decode_xinfo(raw)
+    if not isinstance(info, dict):
+        return info
+    for name in ("first-entry", "last-entry"):
+        if info.get(name):
+            entry_id, fields = info[name]
+            info[name] = (entry_id, _pairs_to_dict(fields))
+    if "entries" in info:
+        info["entries"] = {entry_id: _pairs_to_dict(fields) for entry_id, fields in info["entries"]}
+    return info
+
+
+def _pairs_to_dict(flat: list[Any]) -> dict[Any, Any]:
+    return dict(zip(flat[::2], flat[1::2], strict=True))
+
+
 def _decode_xpending_summary(raw: Any) -> dict[str, Any]:
     """Reshape ``[total, min_id, max_id, [[consumer, count], ...]]`` into the protocol's dict."""
     if not raw or raw[0] == 0:
@@ -1592,7 +1610,7 @@ class ValkeyGlidePipelineAdapter(RespPipelineProtocol):
         if full:
             args.append(b"FULL")
         self._batch.custom_command(args)
-        self._track(_decode_xinfo)
+        self._track(_decode_xinfo_stream)
         return self
 
     def xinfo_groups(self, key: Any) -> Self:
@@ -1978,7 +1996,8 @@ class ValkeyGlideAdapter(RespAdapterProtocol):
     def touch(self, key: str, timeout: int | None) -> bool:
         client = self._client()
         if timeout is None:
-            return bool(client.persist(key))
+            # PERSIST also answers 0 for a key that has no expiry.
+            return bool(client.persist(key)) or bool(client.exists([key]))
         return bool(client.expire(key, timeout))
 
     def delete(self, key: str) -> bool:
@@ -2787,7 +2806,7 @@ class ValkeyGlideAdapter(RespAdapterProtocol):
         args: list[Any] = [b"XINFO", b"STREAM", key]
         if full:
             args.append(b"FULL")
-        return _decode_xinfo(self._cmd(args))
+        return _decode_xinfo_stream(self._cmd(args))
 
     def xinfo_groups(self, key: str) -> Any:
         result = self._cmd([b"XINFO", b"GROUPS", key])
@@ -3033,7 +3052,7 @@ class ValkeyGlideAdapter(RespAdapterProtocol):
     async def atouch(self, key: str, timeout: int | None) -> bool:
         client = await self.get_async_client()
         if timeout is None:
-            return bool(await client.persist(key))
+            return bool(await client.persist(key)) or bool(await client.exists([key]))
         return bool(await client.expire(key, timeout))
 
     async def adelete(self, key: str) -> bool:
@@ -3868,7 +3887,7 @@ class ValkeyGlideAdapter(RespAdapterProtocol):
         args: list[Any] = [b"XINFO", b"STREAM", key]
         if full:
             args.append(b"FULL")
-        return _decode_xinfo(await self._acmd(args))
+        return _decode_xinfo_stream(await self._acmd(args))
 
     async def axinfo_groups(self, key: str) -> Any:
         result = await self._acmd([b"XINFO", b"GROUPS", key])

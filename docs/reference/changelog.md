@@ -5,6 +5,10 @@
 ### Fixes
 
 - On the main branch of Django, the coming 6.2, `django_cachex.orm` failed at import with `ImportError: cannot import name 'ExtraWhere'`, because Django removed that class when it deprecated `QuerySet.extra()`. The ORM cache now imports there, and finds the tables of `extra()` SQL from the `RawSQL` filters and annotations that Django 6.2 makes of it.
+- `touch(key, timeout=None)` returned `False` for an existing key that already had no expiry, as if the key were missing. This affected every Valkey and Redis backend, with and without stampede prevention. It now returns `True`, as `LocMemCache` and `DatabaseCache` do.
+- `DatabaseCache.add()` could refuse a key for up to a second after it expired, although `get()` and `has_key()` no longer found it, and `add()` returned `False` without storing anything. Django compares the expiry in whole seconds there. `add()` now removes the expired row and stores the value.
+- Inside an `atomic()` block that a database error had broken, a query with a result in the ORM cache returned that result, where Django raises `TransactionManagementError` until the rollback. Such a query now raises it as without the cache.
+- With valkey-glide, `xinfo_stream()` returned the `first-entry`, the `last-entry` and, with `full=True`, the `entries` as flat lists of fields and values. They now have the shape that the redis-py and valkey-py backends return: an `(id, {field: value})` tuple for the first and last entry, and an `{id: {field: value}}` dict for `entries`.
 
 ## 0.18.0 (December 2026)
 

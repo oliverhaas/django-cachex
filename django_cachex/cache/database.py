@@ -58,7 +58,7 @@ from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.core.cache.backends.base import DEFAULT_TIMEOUT
 from django.core.cache.backends.db import DatabaseCache as DjangoDatabaseCache
-from django.db import IntegrityError, connections, models, router, transaction
+from django.db import DatabaseError, IntegrityError, connections, models, router, transaction
 
 from django_cachex.cache.base import (
     _NOT_AN_INTEGER,
@@ -438,6 +438,29 @@ class DatabaseCache(BaseCachex, DjangoDatabaseCache):
                 nx=True,
             )
         return await super().aset(key, value, timeout, version)
+
+    def _base_set(self, mode: str, key: str, value: Any, timeout: float | None = DEFAULT_TIMEOUT) -> bool:
+        stored = cast("Any", super())._base_set(mode, key, value, timeout)
+        # Reads miss a row from its expiry on, but Django's add() overwrites it only from the next second.
+        if stored or mode != "add" or not self._delete_expired(key):
+            return stored
+        return cast("Any", super())._base_set(mode, key, value, timeout)
+
+    def _delete_expired(self, internal_key: str) -> bool:
+        """Delete the row of a key that has expired; return whether there was one."""
+        conn = self._get_connection(write=True)
+        quote = conn.ops.quote_name
+        try:
+            with transaction.atomic(using=conn.alias), conn.cursor() as cursor:
+                cursor.execute(
+                    f"DELETE FROM {quote(self._get_table_name())} "  # noqa: S608
+                    f"WHERE {quote('cache_key')} = %s AND {quote('expires')} <= %s",
+                    [internal_key, _adapt_dt(conn, _now())],
+                )
+                return bool(cursor.rowcount > 0)
+        except DatabaseError:
+            # As Django's add(), which reports False then.
+            return False
 
     # String operations (RESP-faithful overrides)
 

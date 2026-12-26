@@ -134,6 +134,8 @@ def _patch_read(original: Callable[..., Any]) -> Callable[..., Any]:
                 # EXPLAIN describes the plan, which a write to the tables does not change.
                 and compiler.query.explain_info is None
                 and connection.alias in orm_settings.DATABASES
+                # Django refuses queries until the rollback, and a hit would hide that.
+                and not connection.needs_rollback
             ):
                 return _read(compiler, result_type, execute)
             if (

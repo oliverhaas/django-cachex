@@ -1097,3 +1097,9 @@ def test_pipeline_flagged_set_counts_a_logically_expired_key_as_absent(
     ttl = stampede_cache.ttl("sp_pipe_flags_stale", stampede_prevention=False)
     assert ttl is not None
     assert raw_ttl - 10 < ttl <= raw_ttl
+
+
+def test_touch_without_a_timeout_finds_a_key_that_never_expires(stampede_cache: RespCache):
+    stampede_cache.set("forever", "v", timeout=None)
+    assert stampede_cache.touch("forever", None) is True
+    assert stampede_cache.touch("missing", None) is False

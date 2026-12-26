@@ -151,7 +151,8 @@ if ttl ~= -1 and ttl <= tonumber(ARGV[2]) then
     return 0
 end
 if tonumber(ARGV[1]) < 0 then
-    return redis.call('PERSIST', KEYS[1])
+    redis.call('PERSIST', KEYS[1])
+    return 1
 end
 return redis.call('EXPIRE', KEYS[1], ARGV[1])
 """

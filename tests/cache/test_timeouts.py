@@ -615,3 +615,16 @@ async def test_atouch_without_timeout_uses_default(cache: RespCache):
     assert await cache.atouch("atouch_default") is True
     assert await cache.aget("atouch_default") == "data"
     assert_ttl_seconds(await cache.attl("atouch_default"), TEST_DEFAULT_TIMEOUT)
+
+
+def test_touch_without_a_timeout_finds_a_key_that_never_expires(cache: RespCache):
+    cache.set("forever", "v", timeout=None)
+    assert cache.touch("forever", None) is True
+    assert cache.touch("missing", None) is False
+
+
+@pytest.mark.asyncio
+async def test_atouch_without_a_timeout_finds_a_key_that_never_expires(cache: RespCache):
+    await cache.aset("forever", "v", timeout=None)
+    assert await cache.atouch("forever", None) is True
+    assert await cache.atouch("missing", None) is False

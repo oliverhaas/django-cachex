@@ -203,3 +203,11 @@ def test_set_transaction_isolation_leaves_later_transactions_on_the_shared_cache
         assert list(Test.objects.all()) == []
     with assert_num_queries(0), transaction.atomic():
         assert list(Test.objects.all()) == []
+
+
+def test_cached_query_raises_in_a_broken_transaction():
+    list(Test.objects.all())
+    with transaction.atomic():
+        transaction.set_rollback(True)
+        with pytest.raises(transaction.TransactionManagementError):
+            list(Test.objects.all())

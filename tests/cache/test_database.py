@@ -1305,3 +1305,13 @@ def test_arithmetic_raises_where_redis_raises(db_cache: DatabaseCache):
         with pytest.raises(ValueError, match="not an integer or out of range"):
             db_cache.incr(key, delta)
     assert db_cache.get_many(["max", "float", "str", "int"]) == {"max": 2**63 - 1, "float": 1.5, "str": "5", "int": 1}
+
+
+def test_add_replaces_a_key_that_has_just_expired(db_cache: DatabaseCache):
+    for write in (lambda: db_cache.add("k", "new"), lambda: db_cache.set("k", "new", nx=True)):
+        db_cache.set("k", "old", timeout=100)
+        db_cache.expire("k", 0)
+        assert not db_cache.has_key("k")
+        assert write() is True
+        assert db_cache.get("k") == "new"
+        assert write() is False

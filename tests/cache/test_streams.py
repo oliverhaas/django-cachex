@@ -101,8 +101,13 @@ def test_xinfo_stream(cache: RespCache):
 
     info = cache.xinfo_stream("stream_info")
     assert info["length"] == 2
-    assert _text(info["first-entry"][0]) == first
-    assert _text(info["last-entry"][0]) == last
+    for entry, entry_id, value in (("first-entry", first, "test"), ("last-entry", last, "test2")):
+        assert _text(info[entry][0]) == entry_id
+        assert info[entry][1] == {b"data": cache.encode(value)}
+
+    full = cache.xinfo_stream("stream_info", full=True)
+    assert [_text(entry_id) for entry_id in full["entries"]] == [first, last]
+    assert list(full["entries"].values()) == [{b"data": cache.encode("test")}, {b"data": cache.encode("test2")}]
 
 
 def test_xinfo_groups_empty(cache: RespCache):
@@ -358,8 +363,13 @@ async def test_axinfo_stream(cache: RespCache):
 
     info = await cache.axinfo_stream("astream_info")
     assert info["length"] == 2
-    assert _text(info["first-entry"][0]) == first
-    assert _text(info["last-entry"][0]) == last
+    for entry, entry_id, value in (("first-entry", first, "test"), ("last-entry", last, "test2")):
+        assert _text(info[entry][0]) == entry_id
+        assert info[entry][1] == {b"data": cache.encode(value)}
+
+    full = await cache.axinfo_stream("astream_info", full=True)
+    assert [_text(entry_id) for entry_id in full["entries"]] == [first, last]
+    assert list(full["entries"].values()) == [{b"data": cache.encode("test")}, {b"data": cache.encode("test2")}]
 
 
 @pytest.mark.asyncio
