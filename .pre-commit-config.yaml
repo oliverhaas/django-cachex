@@ -66,13 +66,6 @@ repos:
 
   - repo: local
     hooks:
-      - id: mypy
-        name: mypy
-        language: system
-        entry: uv run mypy django_cachex/
-        pass_filenames: false
-        always_run: true
-        stages: [pre-push]
       - id: ty
         name: ty
         language: system

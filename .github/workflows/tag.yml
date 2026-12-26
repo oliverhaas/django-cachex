@@ -62,9 +62,6 @@ jobs:
       - name: Run ruff format check
         run: uv run ruff format --check
 
-      - name: Run mypy check
-        run: uv run mypy django_cachex/
-
       - name: Run ty check
         run: uv run ty check django_cachex/
 

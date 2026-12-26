@@ -155,7 +155,7 @@ class SupportLevelFilter(admin.SimpleListFilter):
             ("limited", "limited"),
         ]
 
-    def queryset(self, request: HttpRequest, queryset: CacheQuerySet) -> CacheQuerySet:  # type: ignore[override]
+    def queryset(self, request: HttpRequest, queryset: CacheQuerySet) -> CacheQuerySet:  # ty: ignore[incompatible-method-override]
         value = self.value()
         if value:
             return CacheQuerySet([c for c in queryset if c.support_level == value])
@@ -232,10 +232,10 @@ class CacheAdminMixin:
             if help_text:
                 messages.info(request, help_text)
             # Strip 'help' so ChangeList doesn't treat it as a field lookup.
-            request.GET = request.GET.copy()  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
-            del request.GET["help"]  # type: ignore[misc]
+            request.GET = request.GET.copy()  # ty: ignore[invalid-assignment]
+            del request.GET["help"]
             extra_context["help_active"] = True
-        return super().changelist_view(request, extra_context)  # type: ignore[misc]  # ty: ignore[missing-attribute]
+        return super().changelist_view(request, extra_context)  # ty: ignore[missing-attribute]
 
     # ------------------------------------------------------------------
     # Admin action
@@ -453,7 +453,7 @@ class CacheFilter(admin.SimpleListFilter):
     ) -> list[tuple[str, str]]:
         return [(name, name) for name in accessible_caches(request)]
 
-    def queryset(self, request: HttpRequest, queryset: KeyQuerySet) -> KeyQuerySet:  # type: ignore[override]
+    def queryset(self, request: HttpRequest, queryset: KeyQuerySet) -> KeyQuerySet:  # ty: ignore[incompatible-method-override]
         return queryset  # No-op: cache selection handled in get_queryset
 
     def has_output(self) -> bool:
@@ -466,7 +466,7 @@ class CacheFilter(admin.SimpleListFilter):
             return self.lookup_choices[0][0]
         return val
 
-    def choices(self, changelist: Any) -> Iterator[dict[str, Any]]:  # type: ignore[override]
+    def choices(self, changelist: Any) -> Iterator[dict[str, Any]]:  # ty: ignore[incompatible-method-override]
         """Skip 'All' option - always viewing one cache at a time."""
         for lookup, title in self.lookup_choices:
             yield {
@@ -489,16 +489,16 @@ class TypeFilter(admin.SimpleListFilter):
     ) -> list[tuple[str, str]]:
         return [(t, t) for t in KeyType]
 
-    def queryset(self, request: HttpRequest, queryset: KeyQuerySet) -> KeyQuerySet:  # type: ignore[override]
+    def queryset(self, request: HttpRequest, queryset: KeyQuerySet) -> KeyQuerySet:  # ty: ignore[incompatible-method-override]
         return queryset  # No-op: type filtering handled via SCAN in get_queryset
 
 
 def _key_row(cache_name: str, user_key: str, ttl: int | None, key_type: KeyType | None) -> Key:
     key_obj = Key.from_cache_key(cache_name, user_key)
-    key_obj.ttl = ttl  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+    key_obj.ttl = ttl  # ty: ignore[missing-attribute]
     if ttl is not None and ttl >= 0:
-        key_obj.ttl_expires_at = timezone.now() + timedelta(seconds=ttl)  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
-    key_obj.key_type = key_type  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+        key_obj.ttl_expires_at = timezone.now() + timedelta(seconds=ttl)  # ty: ignore[missing-attribute]
+    key_obj.key_type = key_type  # ty: ignore[missing-attribute]
     return key_obj
 
 
@@ -529,26 +529,26 @@ def _pipelined_sizes(cache: Any, rows: list[Key]) -> None:
     since the ``Pipeline`` wrapper has no ``strlen``; a driver without one
     (glide batches differently) keeps the per-key STRLEN.
     """
-    collections = [(row, _SIZE_COMMANDS[row.key_type]) for row in rows if row.key_type in _SIZE_COMMANDS]  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+    collections = [(row, _SIZE_COMMANDS[row.key_type]) for row in rows if row.key_type in _SIZE_COMMANDS]  # ty: ignore[missing-attribute]
     if collections:
         with cache.pipeline(transaction=False) as pipe:
             for row, command in collections:
                 getattr(pipe, command)(row.key_name)
             for (row, _command), size in zip(collections, pipe.execute(), strict=True):
-                row.key_size = size  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
-    strings = [row for row in rows if row.key_type == KeyType.STRING]  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+                row.key_size = size  # ty: ignore[missing-attribute]
+    strings = [row for row in rows if row.key_type == KeyType.STRING]  # ty: ignore[missing-attribute]
     if not strings:
         return
     client = cache.get_client(write=False)
     if not hasattr(client, "pipeline"):
         for row in strings:
-            row.key_size = get_size(cache, row.key_name, KeyType.STRING)  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+            row.key_size = get_size(cache, row.key_name, KeyType.STRING)  # ty: ignore[missing-attribute]
         return
     with client.pipeline(transaction=False) as raw:
         for row in strings:
             raw.strlen(cache.make_and_validate_key(row.key_name))
         for row, size in zip(strings, raw.execute(), strict=True):
-            row.key_size = size  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+            row.key_size = size  # ty: ignore[missing-attribute]
 
 
 def _describe_keys(cache: Any, cache_name: str, keys: list[str], type_filter: str) -> list[Key]:
@@ -578,7 +578,7 @@ def _describe_keys(cache: Any, cache_name: str, keys: list[str], type_filter: st
     # ``key_type`` is only a hint to ``scan()``; a backend that can't push it
     # down would otherwise return every key.
     if type_filter:
-        rows = [row for row in rows if row.key_type == type_filter]  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+        rows = [row for row in rows if row.key_type == type_filter]  # ty: ignore[missing-attribute]
 
     if pipelined:
         try:
@@ -589,7 +589,7 @@ def _describe_keys(cache: Any, cache_name: str, keys: list[str], type_filter: st
             return rows
     for row in rows:
         with contextlib.suppress(Exception):
-            row.key_size = get_size(cache, row.key_name, row.key_type)  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+            row.key_size = get_size(cache, row.key_name, row.key_type)  # ty: ignore[missing-attribute]
     return rows
 
 
@@ -629,7 +629,7 @@ class KeyAdminMixin:
         it, so it is forwarded only when given.
         """
         kwargs = {} if action_location is None else {"action_location": action_location}
-        actions = super().get_actions(request, **kwargs)  # type: ignore[misc]  # ty: ignore[missing-attribute]
+        actions = super().get_actions(request, **kwargs)  # ty: ignore[missing-attribute]
         actions.pop("delete_selected", None)
         return actions
 
@@ -748,7 +748,7 @@ class KeyAdminMixin:
         extra_context: dict[str, Any] | None = None,
     ) -> HttpResponse:
         # Before the alias lookup, whose answers tell which aliases exist.
-        if not self.has_view_or_change_permission(request):  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+        if not self.has_view_or_change_permission(request):  # ty: ignore[missing-attribute]
             raise PermissionDenied
         extra_context = extra_context or {}
 
@@ -792,13 +792,13 @@ class KeyAdminMixin:
             count = min(MAX_SCAN_COUNT, max(1, int(request.GET.get("count", 100))))
         except ValueError, TypeError:
             count = 100
-        request._cachex_cursor = cursor  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
-        request._cachex_count = count  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+        request._cachex_cursor = cursor  # ty: ignore[missing-attribute]
+        request._cachex_count = count  # ty: ignore[missing-attribute]
 
         mutable = request.GET.copy()
         for key in ("cursor", "count", "help"):
             mutable.pop(key, None)
-        request.GET = mutable  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
+        request.GET = mutable  # ty: ignore[invalid-assignment]
 
         # Built here: in the template, ``cl.params.items`` would resolve a ``?items=`` param.
         carried = mutable.copy()
@@ -806,7 +806,7 @@ class KeyAdminMixin:
             carried.pop(key, None)
         extra_context["pagination_query"] = carried.urlencode()
 
-        return super().changelist_view(request, extra_context)  # type: ignore[misc]  # ty: ignore[missing-attribute]
+        return super().changelist_view(request, extra_context)  # ty: ignore[missing-attribute]
 
     # ------------------------------------------------------------------
     # Admin action

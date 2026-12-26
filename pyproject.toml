@@ -71,7 +71,6 @@ dev = [
   "msgpack==1.2.4",
   "ormsgpack==1.13.1",
   "hypothesis==6.179.0",
-  "mypy==2.5.0",
   "obstore==0.12.1",
   "pre-commit==4.7.0",
   # ORM cache tests (tests/orm) on PostgreSQL. The pure-Python build loads the
@@ -214,74 +213,14 @@ files = ["django_cachex/admin/templates"]
 ignore = "H021,H023"
 profile = "django"
 
-[tool.mypy]
-python_version = "3.14"
-plugins = ["mypy_django_plugin.main"]
-pretty = true
-show_error_codes = true
-show_error_context = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-warn_unreachable = false
-disallow_any_generics = true
-no_implicit_optional = true
-strict_equality = true
-# warn_return_any stays off: the adapter layer's job is wrapping driver calls
-# that are untyped at the source, so it fires ~67 times on `return client.cmd(...)`
-# and every silencing cast would assert a type nothing actually checks.
-# disallow_untyped_defs stays off too: ruff's ANN rules already require
-# annotations, and django-stubs' `Model.pk` types the admin models' pk setters
-# in a way that rejects the correct `-> None`.
-
-[tool.django-stubs]
-django_settings_module = "tests.settings.base"
-
-[[tool.mypy.overrides]]
-module = "lz4.*"
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = "xdist.scheduler"
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = "msgpack"
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = "ormsgpack"
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = "orjson"
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = "testcontainers.*"
-ignore_missing_imports = true
-
-# valkey-glide ships only as an optional install, so let mypy skip it when absent.
-[[tool.mypy.overrides]]
-module = "glide.*"
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = "glide_sync.*"
-ignore_missing_imports = true
-
-
 [tool.ty.rules]
-# Disable rules that conflict with intentional Django extensions:
-# - We extend return types (set returns bool|None, delete_many returns int)
-# - Parameter types widened/narrowed for better API
-incompatible-method-override = "ignore"
+missing-type-argument = "error"
 
 [tool.ty.environment]
 python-version = "3.14"
 
 [tool.ty.analysis]
-# Ignore `# type: ignore` comments (those are for mypy)
-# ty uses `# ty: ignore` for its own suppressions
+# Only `# ty: ignore[rule]` suppresses an error.
 respect-type-ignore-comments = false
 
 [[tool.ty.overrides]]

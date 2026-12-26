@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.core.cache.backends.base import DEFAULT_TIMEOUT
 from django.core.cache.backends.locmem import LocMemCache as DjangoLocMemCache
-from sortedcontainers import SortedList  # type: ignore[import-untyped]
+from sortedcontainers import SortedList
 
 from django_cachex.cache.base import (
     _NOT_AN_INTEGER,
@@ -326,7 +326,7 @@ class LocMemCache(BaseCachex, DjangoLocMemCache):
         # enforce MAX_ENTRIES over both stores here.
         if len(self._cache) + len(self._collections) >= self._max_entries:
             self._cull()
-        super()._set(key, value, timeout)  # type: ignore[misc]  # ty: ignore[missing-attribute]
+        super()._set(key, value, timeout)  # ty: ignore[missing-attribute]
 
     def _cull(self) -> None:
         # Django's ``_cull`` extended to ``_collections``; ``_cache`` evicts
@@ -349,7 +349,7 @@ class LocMemCache(BaseCachex, DjangoLocMemCache):
 
     def _delete(self, key: str) -> bool:
         had_collection = self._collections.pop(key, None) is not None
-        had_value: bool = super()._delete(key)  # type: ignore[misc]  # ty: ignore[missing-attribute]
+        had_value: bool = super()._delete(key)  # ty: ignore[missing-attribute]
         if had_collection and not had_value:
             # Django's ``_delete`` only touches ``_expire_info`` when the
             # key is in ``_cache``; clean up the collection's TTL entry
@@ -357,7 +357,7 @@ class LocMemCache(BaseCachex, DjangoLocMemCache):
             self._expire_info.pop(key, None)
         return had_collection or had_value
 
-    def clear(self) -> bool:  # type: ignore[override]
+    def clear(self) -> bool:  # ty: ignore[incompatible-method-override]
         """Delete every key at this LOCATION. Returns ``True``, as ``RespCache.clear`` does."""
         with self._lock:
             self._cache.clear()
@@ -383,7 +383,7 @@ class LocMemCache(BaseCachex, DjangoLocMemCache):
                 return False
             return self._delete(internal_key)
 
-    def delete_many(self, keys: Iterable[str], version: int | None = None) -> int:  # type: ignore[override]
+    def delete_many(self, keys: Iterable[str], version: int | None = None) -> int:  # ty: ignore[incompatible-method-override]
         """Delete keys and return how many were live, like Redis ``DEL``. Expired keys are still evicted."""
         internal_keys = [self.make_and_validate_key(key, version=version) for key in keys]
         deleted = 0
@@ -1797,10 +1797,10 @@ class LocMemCache(BaseCachex, DjangoLocMemCache):
     ) -> list[Any]:
         return self.set_many(data, timeout=timeout, version=version)
 
-    async def adelete_many(self, keys: Iterable[str], version: int | None = None) -> int:  # type: ignore[override]
+    async def adelete_many(self, keys: Iterable[str], version: int | None = None) -> int:  # ty: ignore[incompatible-method-override]
         return self.delete_many(keys, version=version)
 
-    async def aclear(self) -> bool:  # type: ignore[override]
+    async def aclear(self) -> bool:  # ty: ignore[incompatible-method-override]
         return self.clear()
 
     async def aclose(self, **kwargs: Any) -> None:

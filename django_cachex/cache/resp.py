@@ -763,7 +763,7 @@ class RespCache(ValueCodec, BaseCachex):
         return await self.adapter.adelete(key)
 
     @override
-    def get_many(  # type: ignore[override]
+    def get_many(  # ty: ignore[incompatible-method-override]
         self,
         keys: list[str],
         version: int | None = None,
@@ -779,7 +779,7 @@ class RespCache(ValueCodec, BaseCachex):
         return {key_map[k]: self.decode(v) for k, v in ret.items()}
 
     @override
-    async def aget_many(  # type: ignore[override]
+    async def aget_many(  # ty: ignore[incompatible-method-override]
         self,
         keys: list[str],
         version: int | None = None,
@@ -949,7 +949,7 @@ class RespCache(ValueCodec, BaseCachex):
         return []
 
     @override
-    def delete_many(self, keys: list[str], version: int | None = None) -> int:  # type: ignore[override]
+    def delete_many(self, keys: list[str], version: int | None = None) -> int:  # ty: ignore[incompatible-method-override]
         """Delete multiple keys from the cache."""
         keys = list(keys)
         if not keys:
@@ -958,7 +958,7 @@ class RespCache(ValueCodec, BaseCachex):
         return self.adapter.delete_many(safe_keys)
 
     @override
-    async def adelete_many(self, keys: list[str], version: int | None = None) -> int:  # type: ignore[override]
+    async def adelete_many(self, keys: list[str], version: int | None = None) -> int:  # ty: ignore[incompatible-method-override]
         """Delete multiple keys from the cache asynchronously."""
         keys = list(keys)
         if not keys:
@@ -967,7 +967,7 @@ class RespCache(ValueCodec, BaseCachex):
         return await self.adapter.adelete_many(safe_keys)
 
     @override
-    def clear(self) -> bool:  # type: ignore[override]
+    def clear(self) -> bool:  # ty: ignore[incompatible-method-override]
         """Delete all keys in this cache's namespace (prefix + version).
 
         Unlike Django's default ``RedisCache.clear()`` which calls ``FLUSHDB``
@@ -981,7 +981,7 @@ class RespCache(ValueCodec, BaseCachex):
         return True
 
     @override
-    async def aclear(self) -> bool:  # type: ignore[override]
+    async def aclear(self) -> bool:  # ty: ignore[incompatible-method-override]
         """Delete all keys in this cache's namespace asynchronously."""
         await self.adelete_pattern("*")
         return True

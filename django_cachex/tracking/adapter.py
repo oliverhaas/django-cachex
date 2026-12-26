@@ -490,7 +490,7 @@ class AsyncRecordingPipeline(RecordingPipeline):
         finally:
             self._apply()
 
-    async def reset(self) -> None:  # type: ignore[override]
+    async def reset(self) -> None:  # ty: ignore[incompatible-method-override]
         await self._inner.reset()
         self._strings.clear()
         self._flush = False

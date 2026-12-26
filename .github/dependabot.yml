@@ -11,13 +11,12 @@ updates:
       prefix: "chore"
       include: "scope"
     groups:
-      # A new ruff, ty or mypy version often needs code changes before lint passes. In a group of
+      # A new ruff or ty version often needs code changes before lint passes. In a group of
       # their own, they don't hold back the other dev updates.
       linters:
         patterns:
           - "ruff"
           - "ty"
-          - "mypy"
           - "django-stubs"
       dev-dependencies:
         dependency-type: "development"

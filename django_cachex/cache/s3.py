@@ -400,7 +400,7 @@ class S3Cache(ValueCodec, BaseCachex):
             await obstore.delete_async(self._store, paths)
 
     @override
-    def clear(self) -> bool:  # type: ignore[override]
+    def clear(self) -> bool:  # ty: ignore[incompatible-method-override]
         """Delete every object under the ``LOCATION`` prefix, whichever cache wrote it."""
         store = self._store
         for batch in obstore.list(store, chunk_size=1000):
@@ -408,7 +408,7 @@ class S3Cache(ValueCodec, BaseCachex):
         return True
 
     @override
-    async def aclear(self) -> bool:  # type: ignore[override]
+    async def aclear(self) -> bool:  # ty: ignore[incompatible-method-override]
         store = self._store
         async for batch in obstore.list(store, chunk_size=1000):
             await obstore.delete_async(store, [meta["path"] for meta in batch])

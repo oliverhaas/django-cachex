@@ -2126,7 +2126,7 @@ class AsyncPipeline(Pipeline):
         # Narrow the parent's ``_pipeline_adapter`` to the async protocol so
         # type checkers know ``await adapter.execute()`` / ``adapter.reset()``
         # are valid. The runtime attribute is set by the parent ``__init__``.
-        _pipeline_adapter: RespAsyncPipelineProtocol  # type: ignore[assignment]
+        _pipeline_adapter: RespAsyncPipelineProtocol
 
     def __init__(
         self,
@@ -2134,7 +2134,7 @@ class AsyncPipeline(Pipeline):
         pipeline_adapter: RespAsyncPipelineProtocol,
         version: int | None = None,
     ) -> None:
-        super().__init__(cache, pipeline_adapter, version=version)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        super().__init__(cache, pipeline_adapter, version=version)  # ty: ignore[invalid-argument-type]
 
     async def __aenter__(self) -> Self:
         return self
@@ -2155,7 +2155,7 @@ class AsyncPipeline(Pipeline):
         msg = "AsyncPipeline requires 'async with', not 'with'"
         raise TypeError(msg)
 
-    async def execute(self) -> list[Any]:  # type: ignore[override]
+    async def execute(self) -> list[Any]:  # ty: ignore[incompatible-method-override]
         """Execute all queued commands asynchronously and decode the results."""
         steps = self._decoders
         try:

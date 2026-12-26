@@ -1675,7 +1675,7 @@ class ValkeyGlideAsyncPipelineAdapter(ValkeyGlidePipelineAdapter, RespAsyncPipel
     divergent copy would reject kwargs the cache layer sends.
     """
 
-    async def execute(self, *, raise_on_error: bool = True) -> list[Any]:  # type: ignore[override]
+    async def execute(self, *, raise_on_error: bool = True) -> list[Any]:  # ty: ignore[incompatible-method-override]
         # Capture before awaiting so a transform raising mid-decode doesn't
         # leave the next ``execute()`` replaying the same commands.
         batch, post, blocks = self._batch, self._post, self._blocks
@@ -1693,7 +1693,7 @@ class ValkeyGlideAsyncPipelineAdapter(ValkeyGlidePipelineAdapter, RespAsyncPipel
             return list(raw)
         return [post[i](r) if i in post and not isinstance(r, Exception) else r for i, r in enumerate(raw)]
 
-    async def reset(self) -> None:  # type: ignore[override]
+    async def reset(self) -> None:  # ty: ignore[incompatible-method-override]
         self._batch = self._new_batch(atomic=self._batch.is_atomic)
         self._post = {}
         self._blocks = []

@@ -68,7 +68,7 @@ def populate_cache_if_needed(cache_alias: str) -> None:
             count = 0 if cache.get("config:version") is None else MIN_KEYS
         elif hasattr(cache, "keys"):
             # Count keys via keys() if available
-            count = len(list(cache.keys("*")))  # type: ignore[operator]
+            count = len(list(cache.keys("*")))
         else:
             count = 0
     except Exception:

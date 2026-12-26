@@ -495,7 +495,7 @@ class DatabaseCache(BaseCachex, DjangoDatabaseCache):
         """Delete a key. Returns ``True`` only for a live key, like Redis ``DEL``."""
         return self.delete_many([key], version=version) > 0
 
-    def delete_many(self, keys: Iterable[str], version: int | None = None) -> int:  # type: ignore[override]
+    def delete_many(self, keys: Iterable[str], version: int | None = None) -> int:  # ty: ignore[incompatible-method-override]
         """Delete keys and return how many were live, like Redis ``DEL``.
 
         Django's version counts expired rows too and returns ``None``. Expired
@@ -516,7 +516,7 @@ class DatabaseCache(BaseCachex, DjangoDatabaseCache):
                 cursor.execute(f"DELETE FROM {table} WHERE {where} <= %s", params)  # noqa: S608
         return deleted
 
-    def clear(self) -> bool:  # type: ignore[override]
+    def clear(self) -> bool:  # ty: ignore[incompatible-method-override]
         """Delete every row in the cache table. Returns ``True``, as ``RespCache.clear`` does."""
         super().clear()
         return True
@@ -1720,7 +1720,7 @@ class DatabaseCache(BaseCachex, DjangoDatabaseCache):
     async def aget_many(self, keys: Iterable[str], version: int | None = None) -> dict[str, Any]:
         return await sync_to_async(self.get_many, thread_sensitive=True)(keys, version=version)
 
-    async def adelete_many(self, keys: Iterable[str], version: int | None = None) -> int:  # type: ignore[override]
+    async def adelete_many(self, keys: Iterable[str], version: int | None = None) -> int:  # ty: ignore[incompatible-method-override]
         return await sync_to_async(self.delete_many, thread_sensitive=True)(keys, version=version)
 
     async def aincr_version(self, key: str, delta: int = 1, version: int | None = None) -> int:

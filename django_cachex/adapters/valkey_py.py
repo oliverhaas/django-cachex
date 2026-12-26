@@ -499,7 +499,7 @@ try:
 
     _VALKEY_AVAILABLE = True
 except ImportError:
-    valkey = None  # type: ignore[assignment]
+    valkey = None
 
 
 def _missing_valkey() -> ImportError:
@@ -5111,13 +5111,13 @@ class ValkeyPyAsyncPipelineAdapter(ValkeyPyPipelineAdapter, RespAsyncPipelinePro
     """
 
     @override
-    async def execute(self, *, raise_on_error: bool = True) -> list[Any]:  # type: ignore[override]
+    async def execute(self, *, raise_on_error: bool = True) -> list[Any]:  # ty: ignore[incompatible-method-override]
         """Run all buffered commands asynchronously and return their raw results."""
         with _errors_translated():
             return cast("list[Any]", await self._raw.execute(raise_on_error=raise_on_error))
 
     @override
-    async def reset(self) -> None:  # type: ignore[override]
+    async def reset(self) -> None:  # ty: ignore[incompatible-method-override]
         """Discard buffered commands. ``redis.asyncio.Pipeline.reset()`` is awaitable."""
         reset = self._raw.reset
         if inspect.iscoroutinefunction(reset):

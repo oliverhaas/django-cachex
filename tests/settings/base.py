@@ -4,8 +4,6 @@ from typing import Any
 
 SECRET_KEY = "django_tests_secret_key"
 
-# Include django.contrib.auth and django.contrib.contenttypes for mypy/django-stubs
-# See: https://github.com/typeddjango/django-stubs/issues/318
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -51,8 +49,8 @@ MIDDLEWARE = [
 USE_TZ = False
 
 # Base CACHES configuration. Test fixtures override this for parametrized tests.
-# The annotation keeps django-stubs from inferring ``dict[str, object]`` for
-# ``settings.CACHES`` once the literal mixes value types.
+# The annotation keeps a type checker from inferring ``dict[str, object]``
+# once the literal mixes value types.
 CACHES: dict[str, dict[str, Any]] = {
     "default": {
         "BACKEND": "django_cachex.cache.RedisCache",

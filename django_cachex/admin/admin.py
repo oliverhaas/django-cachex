@@ -53,7 +53,7 @@ class _NoObjectRoutesMixin:
 
 
 @admin.register(Cache)
-class CacheAdmin(_NoObjectRoutesMixin, CacheAdminMixin, _CacheBase):  # type: ignore[misc]
+class CacheAdmin(_NoObjectRoutesMixin, CacheAdminMixin, _CacheBase):  # ty: ignore[incompatible-method-override]
     """Admin for caches.
 
     Uses CacheAdminMixin for list_display, filtering, search, and flush action.
@@ -126,7 +126,7 @@ class CacheAdmin(_NoObjectRoutesMixin, CacheAdminMixin, _CacheBase):  # type: ig
 
 
 @admin.register(Key)
-class KeyAdmin(_NoObjectRoutesMixin, KeyAdminMixin, _KeyBase):  # type: ignore[misc]
+class KeyAdmin(_NoObjectRoutesMixin, KeyAdminMixin, _KeyBase):  # ty: ignore[incompatible-method-override]
     """Admin for cache keys.
 
     Uses KeyAdminMixin for list_display, filtering, search, and delete action.

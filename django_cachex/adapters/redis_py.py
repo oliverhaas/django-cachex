@@ -60,7 +60,7 @@ try:
 
     _REDIS_AVAILABLE = True
 except ImportError:
-    redis = None  # type: ignore[assignment]
+    redis = None
 
 
 def _missing_redis() -> ImportError:

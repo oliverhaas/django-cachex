@@ -27,9 +27,6 @@ jobs:
       - name: Run ruff format check
         run: uv run ruff format --check
 
-      - name: Run mypy check
-        run: uv run mypy django_cachex/
-
       - name: Run ty check
         run: uv run ty check django_cachex/
 
@@ -39,7 +36,7 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
 
-      # ruff and the type checkers run above so their failures stay readable;
+      # ruff and ty run above so their failures stay readable;
       # this adds djlint (admin templates), taplo, add-trailing-comma and the
       # pre-commit-hooks file checks, which have no separate step.
       - name: Run pre-commit hooks
@@ -275,10 +272,7 @@ jobs:
       - name: Check the glide client libraries import
         run: uv run --no-sync python -c "import glide, glide_sync"
 
-      # The lint job has no glide, so only here do the checkers see glide's types.
-      - name: Run mypy check with glide installed
-        run: uv run --no-sync mypy django_cachex/
-
+      # The lint job has no glide, so only here does ty see glide's types.
       # The ``ty: ignore[import-not-found]`` on the glide imports serve the lint job.
       - name: Run ty check with glide installed
         run: uv run --no-sync ty check --ignore unused-ignore-comment django_cachex/

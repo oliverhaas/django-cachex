@@ -422,7 +422,7 @@ class RespAsyncPipelineProtocol(_RespPipelineCommandsProtocol, Protocol):
     """
 
     async def execute(self, *, raise_on_error: bool = True) -> list[Any]: ...
-    async def reset(self) -> None: ...  # type: ignore[override]
+    async def reset(self) -> None: ...  # ty: ignore[incompatible-method-override]
 
 
 @runtime_checkable
