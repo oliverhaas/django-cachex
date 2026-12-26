@@ -712,11 +712,11 @@ class ValkeyPyAdapter(RespAdapterProtocol):
 
         if isinstance(pool_class, str):
             pool_class = import_string(pool_class)
-        self._pool_class = pool_class or self.__class__._pool_class  # type: ignore[assignment]
+        self._pool_class = pool_class or self.__class__._pool_class
 
         if isinstance(async_pool_class, str):
             async_pool_class = import_string(async_pool_class)
-        self._async_pool_class = async_pool_class or self.__class__._async_pool_class  # type: ignore[assignment]
+        self._async_pool_class = async_pool_class or self.__class__._async_pool_class
 
         if isinstance(parser_class, str):
             parser_class = import_string(parser_class)
