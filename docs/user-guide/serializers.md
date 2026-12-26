@@ -38,6 +38,19 @@ uv add django-cachex[orjson]
 uv add django-cachex[ormsgpack]
 ```
 
+!!! warning "orjson has unfixed security bugs"
+    As of December 2026, orjson 2.0.10 to 3.13.0, the newest release, have known
+    vulnerabilities, and no release fixes them. Encoding some nested or mixed
+    lists can write past a buffer, which can crash the process or run an
+    attacker's code
+    ([GHSA-x24x-6cph-g679](https://github.com/advisories/GHSA-x24x-6cph-g679),
+    [GHSA-gxwc-9pfr-x84p](https://github.com/advisories/GHSA-gxwc-9pfr-x84p)).
+    Decoding crafted JSON can give a value to the wrong key
+    ([GHSA-8w9h-qcf8-jg86](https://github.com/advisories/GHSA-8w9h-qcf8-jg86)).
+    Do not use `OrjsonSerializer` for data that users can influence.
+    `JsonSerializer` does not use orjson and reads the values that orjson
+    wrote, so you can switch to it without clearing the cache.
+
 orjson publishes no wheels for the free-threaded build (cp314t), so use another
 serializer on 3.14t.
 
@@ -82,8 +95,9 @@ Two primitives have limits. orjson stores a `float` NaN or infinity as `null`, s
 
 For Django model instances and types the table does not list, use `pickle` or
 a custom serializer. For JSON-compatible values, `orjson` and `ormsgpack` are
-the fastest encoders on batch writes, and `json` is the slowest. The encoder
-changes single-key operations little. See the
+the fastest encoders on batch writes, and `json` is the slowest. Read the
+warning above before you pick `orjson`. The encoder changes single-key
+operations little. See the
 [serializer benchmark](../reference/benchmarks.md#serializers).
 
 ## Fallback for Migration
